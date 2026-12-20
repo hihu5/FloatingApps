@@ -19,11 +19,34 @@ jobs:
           gradle-version: '8.7'
       - name: Build
         run: |
+          echo "Isi repo:"; ls -la
           F=$(find . -name settings.gradle -not -path './.git/*' | head -1)
-          echo "Project folder: $F"
+          echo "settings.gradle: [$F]"
+          if [ -z "$F" ]; then
+            echo "### GAGAL: settings.gradle tidak ditemukan. File project belum terupload dengan benar." >> $GITHUB_STEP_SUMMARY
+            exit 1
+          fi
           cd "$(dirname "$F")"
-          gradle assembleDebug --no-daemon --stacktrace
+          set +e
+          gradle assembleDebug --no-daemon --stacktrace > "$GITHUB_WORKSPACE/build.log" 2>&1
+          CODE=$?
+          if [ $CODE -ne 0 ]; then
+            {
+              echo "### ALASAN GAGAL (screenshot bagian ini)"
+              echo '```'
+              grep -E "error:|What went wrong|Execution failed|Could not|not found|No such" -A4 "$GITHUB_WORKSPACE/build.log" | head -50
+              echo '---- 30 baris terakhir ----'
+              tail -30 "$GITHUB_WORKSPACE/build.log"
+              echo '```'
+            } >> $GITHUB_STEP_SUMMARY
+          fi
+          exit $CODE
       - uses: actions/upload-artifact@v4
         with:
           name: FloatingApps-APK
           path: '**/build/outputs/apk/debug/*.apk'
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-log
+          path: build.log
